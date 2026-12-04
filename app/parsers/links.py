@@ -4,7 +4,7 @@
 (короткая ссылка, страница организации), открываем её через ``SafeFetcher``
 и ищем точку в итоговом URL после редиректов, затем в HTML страницы.
 
-Если координат нет нигде, но в ссылке Google есть название места
+Если координат нет нигде, но в ссылке есть название места
 (``/maps/place/Чорсу``, ``?q=Чорсу``), возвращаем его — оркестратор найдёт
 место через геокодер.
 """
@@ -18,7 +18,7 @@ from enum import Enum
 from typing import Protocol
 
 from app.models import Point
-from app.parsers import google, twogis, yandex
+from app.parsers import apple, google, osm, twogis, waze, yandex
 from app.safe_http import FetchResult
 
 _URL_RE = re.compile(r"https?://[^\s<>\"'«»]+", re.IGNORECASE)
@@ -29,6 +29,9 @@ class Provider(Enum):
     YANDEX = "yandex"
     GOOGLE = "google"
     TWOGIS = "2gis"
+    APPLE = "apple"
+    WAZE = "waze"
+    OSM = "osm"
 
 
 def _no_place(_url: str) -> str | None:
@@ -49,6 +52,9 @@ _PARSERS: dict[Provider, _Parser] = {
         google.matches, google.parse_url, google.parse_html, google.place_query
     ),
     Provider.TWOGIS: _Parser(twogis.matches, twogis.parse_url, twogis.parse_html),
+    Provider.APPLE: _Parser(apple.matches, apple.parse_url, apple.parse_html, apple.place_query),
+    Provider.WAZE: _Parser(waze.matches, waze.parse_url, waze.parse_html, waze.place_query),
+    Provider.OSM: _Parser(osm.matches, osm.parse_url, osm.parse_html, osm.place_query),
 }
 
 
