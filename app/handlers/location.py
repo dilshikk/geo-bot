@@ -30,6 +30,7 @@ from app.utils.formatters import (
     format_point_summary,
     too_long_text,
 )
+from app.utils.keyboards import point_keyboard
 
 logger = logging.getLogger(__name__)
 
@@ -72,8 +73,11 @@ async def handle_text(message: Message, fetcher: SafeFetcher, geocoder: Geocoder
 
     # Координаты не логируем: это персональные данные пользователя.
     logger.info("Точка распознана для user_id=%s", message.from_user and message.from_user.id)
-    await message.answer_location(latitude=point.lat, longitude=point.lon)
-    await message.answer(format_point_summary(point), disable_web_page_preview=True)
+    # Кнопки — под самой точкой: при пересылке точки они уходят вместе с ней.
+    await message.answer_location(
+        latitude=point.lat, longitude=point.lon, reply_markup=point_keyboard(point)
+    )
+    await message.answer(format_point_summary(point))
 
 
 @router.message(F.location)
@@ -81,7 +85,7 @@ async def handle_location(message: Message) -> None:
     """Геопозиция или место (venue) из Telegram.
 
     Точка у пользователя уже есть, поэтому sendLocation не повторяем —
-    отвечаем координатами для копирования и ссылками на карты.
+    отвечаем координатами для копирования и кнопками карт.
     """
     location = message.location
     if location is None:
@@ -92,7 +96,7 @@ async def handle_location(message: Message) -> None:
         await message.answer(INVALID_LOCATION_TEXT)
         return
     logger.info("Геопозиция получена от user_id=%s", message.from_user and message.from_user.id)
-    await message.answer(format_point_summary(point), disable_web_page_preview=True)
+    await message.answer(format_point_summary(point), reply_markup=point_keyboard(point))
 
 
 @router.message()
