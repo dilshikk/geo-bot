@@ -26,8 +26,8 @@ HELP_TEXT = (
     "<b>Что я понимаю</b>\n"
     f"{EXAMPLES}\n\n"
     "В ответ пришлю точку на карте, которую можно переслать "
-    "или открыть в навигаторе. На присланную геопозицию отвечу "
-    "координатами и ссылками на карты."
+    "или открыть в навигаторе кнопками под ней. На присланную геопозицию отвечу "
+    "координатами и кнопками карт."
 )
 
 NOT_SUPPORTED_TEXT = (
@@ -69,8 +69,12 @@ def format_coords(point: Point) -> str:
     return f"{point.lat:.6f}, {point.lon:.6f}"
 
 
+def _lat_lon(point: Point) -> str:
+    return f"{point.lat:.6f},{point.lon:.6f}"
+
+
 def google_maps_url(point: Point) -> str:
-    query = urlencode({"api": 1, "query": f"{point.lat:.6f},{point.lon:.6f}"})
+    query = urlencode({"api": 1, "query": _lat_lon(point)})
     return f"https://www.google.com/maps/search/?{query}"
 
 
@@ -85,14 +89,22 @@ def twogis_url(point: Point) -> str:
     return f"https://2gis.ru/geo/{point.lon:.6f},{point.lat:.6f}"
 
 
+def apple_maps_url(point: Point) -> str:
+    params = {"ll": _lat_lon(point)}
+    if point.label:
+        params["q"] = point.label
+    return f"https://maps.apple.com/?{urlencode(params)}"
+
+
+def waze_url(point: Point) -> str:
+    # navigate=yes сразу предлагает построить маршрут.
+    return f"https://waze.com/ul?{urlencode({'ll': _lat_lon(point), 'navigate': 'yes'})}"
+
+
 def format_point_summary(point: Point) -> str:
+    """Название и координаты для копирования. Ссылки на карты — кнопками под сообщением."""
     lines: list[str] = []
     if point.label:
         lines.append(f"<b>{escape(point.label)}</b>")
     lines.append(f"<code>{format_coords(point)}</code>")
-    lines.append(
-        f'<a href="{escape(google_maps_url(point))}">Google Maps</a> · '
-        f'<a href="{escape(yandex_maps_url(point))}">Яндекс Карты</a> · '
-        f'<a href="{escape(twogis_url(point))}">2ГИС</a>'
-    )
     return "\n".join(lines)
