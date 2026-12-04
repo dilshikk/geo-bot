@@ -2,7 +2,14 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from app.extractor import LinkFetchError, UnsupportedLinkError, extract_point
+from app.extractor import (
+    GeocoderUnavailableError,
+    LinkFetchError,
+    UnsupportedLinkError,
+    extract_point,
+)
+from app.models import Point
+from app.parsers.geocode import GeocodeError
 from app.parsers.links import find_link
 from app.safe_http import BlockedURLError, FetchError, FetchResult
 
@@ -19,6 +26,19 @@ class FakeFetcher:
             raise self.error
         assert self.result is not None
         return self.result
+
+
+@dataclass
+class FakeGeocoder:
+    point: Point | None = None
+    error: Exception | None = None
+    calls: list[str] = field(default_factory=list)
+
+    async def geocode(self, query: str) -> Point | None:
+        self.calls.append(query)
+        if self.error is not None:
+            raise self.error
+        return self.point
 
 
 def page(url: str, text: str = "") -> FetchResult:
@@ -85,6 +105,33 @@ async def test_blocked_redirect_is_unsupported() -> None:
 async def test_network_error() -> None:
     with pytest.raises(LinkFetchError):
         await extract_point("https://ya.cc/t/x", FakeFetcher(error=FetchError("timeout")))
+
+
+async def test_address_goes_to_geocoder() -> None:
+    geocoder = FakeGeocoder(point=Point(41.31, 69.24, "Ташкент"))
+    point = await extract_point("Ташкент,  Чорсу", FakeFetcher(), geocoder)
+    assert point is not None
+    assert point.label == "Ташкент"
+    assert geocoder.calls == ["Ташкент, Чорсу"]
+
+
+async def test_greeting_skips_geocoder() -> None:
+    geocoder = FakeGeocoder()
+    assert await extract_point("Привет", FakeFetcher(), geocoder) is None
+    assert geocoder.calls == []
+
+
+async def test_coords_and_links_skip_geocoder() -> None:
+    geocoder = FakeGeocoder()
+    await extract_point("41.31, 69.24", FakeFetcher(), geocoder)
+    await extract_point("https://yandex.ru/maps/?pt=69.24,41.31", FakeFetcher(), geocoder)
+    assert geocoder.calls == []
+
+
+async def test_geocoder_failure() -> None:
+    geocoder = FakeGeocoder(error=GeocodeError("503"))
+    with pytest.raises(GeocoderUnavailableError):
+        await extract_point("Ташкент", FakeFetcher(), geocoder)
 
 
 @pytest.mark.parametrize(

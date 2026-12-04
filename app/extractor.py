@@ -1,7 +1,7 @@
 """Оркестратор: определяет тип ввода и добывает координаты.
 
-Порядок: координаты в тексте → ссылка на Яндекс Карты / Google Maps.
-Геокодирование адресов подключается здесь же на этапе 5.
+Порядок: координаты в тексте → ссылка на Яндекс Карты / Google Maps →
+текстовый адрес через геокодер.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ import logging
 
 from app.models import Point
 from app.parsers.coords import parse_coords
+from app.parsers.geocode import GeocodeError, Geocoder, normalize_query
 from app.parsers.links import Fetcher, detect_provider, find_link, resolve_link
 from app.safe_http import BlockedURLError, FetchError
 
@@ -17,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 class ExtractError(Exception):
-    """Ввод распознан как ссылка, но получить из неё точку не удалось."""
+    """Ввод распознан, но получить из него точку не удалось."""
 
 
 class UnsupportedLinkError(ExtractError):
@@ -28,14 +29,24 @@ class LinkFetchError(ExtractError):
     """Ссылку не удалось открыть: сеть, таймаут, редирект на чужой сайт."""
 
 
-async def extract_point(text: str, fetcher: Fetcher) -> Point | None:
+class GeocoderUnavailableError(ExtractError):
+    """Геокодер не ответил — адрес проверить не удалось."""
+
+
+async def extract_point(
+    text: str, fetcher: Fetcher, geocoder: Geocoder | None = None
+) -> Point | None:
     point = parse_coords(text)
     if point is not None:
         return point
 
     url = find_link(text)
-    if url is None:
-        return None
+    if url is not None:
+        return await _from_link(url, fetcher)
+    return await _from_address(text, geocoder)
+
+
+async def _from_link(url: str, fetcher: Fetcher) -> Point | None:
     provider = detect_provider(url)
     if provider is None:
         raise UnsupportedLinkError(url)
@@ -48,3 +59,15 @@ async def extract_point(text: str, fetcher: Fetcher) -> Point | None:
     except FetchError as exc:
         logger.info("Не удалось открыть ссылку %s: %s", provider.value, exc)
         raise LinkFetchError(url) from exc
+
+
+async def _from_address(text: str, geocoder: Geocoder | None) -> Point | None:
+    query = normalize_query(text)
+    if query is None or geocoder is None:
+        return None
+    try:
+        return await geocoder.geocode(query)
+    except GeocodeError as exc:
+        # Сам адрес не логируем — это персональные данные.
+        logger.warning("Геокодер недоступен: %s", exc)
+        raise GeocoderUnavailableError(query) from exc

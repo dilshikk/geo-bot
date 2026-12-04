@@ -9,9 +9,16 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
 
 from app.config import get_settings
-from app.extractor import LinkFetchError, UnsupportedLinkError, extract_point
+from app.extractor import (
+    GeocoderUnavailableError,
+    LinkFetchError,
+    UnsupportedLinkError,
+    extract_point,
+)
+from app.parsers.geocode import Geocoder
 from app.safe_http import SafeFetcher
 from app.utils.formatters import (
+    GEOCODE_FAILED_TEXT,
     HELP_TEXT,
     LINK_FETCH_FAILED_TEXT,
     NOT_FOUND_TEXT,
@@ -38,7 +45,7 @@ async def cmd_help(message: Message) -> None:
 
 
 @router.message(F.text)
-async def handle_text(message: Message, fetcher: SafeFetcher) -> None:
+async def handle_text(message: Message, fetcher: SafeFetcher, geocoder: Geocoder) -> None:
     text = message.text or ""
     limit = get_settings().max_input_length
     if len(text) > limit:
@@ -46,12 +53,15 @@ async def handle_text(message: Message, fetcher: SafeFetcher) -> None:
         return
 
     try:
-        point = await extract_point(text, fetcher)
+        point = await extract_point(text, fetcher, geocoder)
     except UnsupportedLinkError:
         await message.answer(UNSUPPORTED_LINK_TEXT, disable_web_page_preview=True)
         return
     except LinkFetchError:
         await message.answer(LINK_FETCH_FAILED_TEXT, disable_web_page_preview=True)
+        return
+    except GeocoderUnavailableError:
+        await message.answer(GEOCODE_FAILED_TEXT, disable_web_page_preview=True)
         return
 
     if point is None:
