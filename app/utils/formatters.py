@@ -7,9 +7,11 @@ from urllib.parse import urlencode
 
 from app.models import Point
 
+SUPPORTED_SERVICES = "Яндекс Карты, Google Maps, 2ГИС, Apple Maps, Waze и OpenStreetMap"
+
 EXAMPLES = (
     "• <code>41.311081, 69.240562</code>\n"
-    "• ссылка на Яндекс Карты, Google Maps или 2ГИС\n"
+    f"• ссылка на {SUPPORTED_SERVICES}\n"
     "• адрес: <code>Ташкент, проспект Амира Темура, 107Б</code>\n"
     "• геопозиция из Telegram (скрепка → Геопозиция)"
 )
@@ -39,7 +41,7 @@ NOT_FOUND_TEXT = (
 )
 
 UNSUPPORTED_LINK_TEXT = (
-    "Эту ссылку я не понимаю. Поддерживаются Яндекс Карты, Google Maps и 2ГИС — "
+    f"Эту ссылку я не понимаю. Поддерживаются {SUPPORTED_SERVICES} — "
     "или пришлите координаты."
 )
 

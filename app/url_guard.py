@@ -20,7 +20,15 @@ _BRAND_SUFFIXES = frozenset(
     }
 )
 # Короткие ссылки и служебные домены — разрешены целиком, вместе с поддоменами.
-_ALLOWED_DOMAINS = frozenset({"ya.cc", "ya.ru", "goo.gl"})
+# У Apple разрешены только карты (maps.apple.com, короткие maps.apple), а не apple.com.
+_ALLOWED_DOMAINS = frozenset(
+    {
+        "ya.cc", "ya.ru", "goo.gl",
+        "maps.apple.com", "maps.apple",
+        "waze.com",
+        "openstreetmap.org", "osm.org",
+    }
+)
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
