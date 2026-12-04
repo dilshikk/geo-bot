@@ -14,7 +14,7 @@ _OG_TITLE_RE = re.compile(
 )
 _TITLE_SUFFIX_RE = re.compile(
     r"\s*[—–|-]\s*(?:Яндекс[\s\u00a0]?Карты|Yandex[\s\u00a0]Maps|Google[\s\u00a0]"
-    r"(?:Maps|Карты))\s*$",
+    r"(?:Maps|Карты)|2ГИС|2GIS)\s*$",
     re.IGNORECASE,
 )
 MAX_LABEL_LENGTH = 100
@@ -54,7 +54,7 @@ def clean_label(label: str | None) -> str | None:
 
 
 def og_title(page: str) -> str | None:
-    """Название места из ``og:title`` без хвоста «— Яндекс Карты» / «- Google Maps»."""
+    """Название места из ``og:title`` без хвоста «— Яндекс Карты», «- Google Maps», «— 2ГИС»."""
     match = _OG_TITLE_RE.search(page)
     if not match:
         return None

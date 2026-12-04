@@ -18,7 +18,7 @@ from enum import Enum
 from typing import Protocol
 
 from app.models import Point
-from app.parsers import google, yandex
+from app.parsers import google, twogis, yandex
 from app.safe_http import FetchResult
 
 _URL_RE = re.compile(r"https?://[^\s<>\"'«»]+", re.IGNORECASE)
@@ -28,6 +28,7 @@ _TRAILING_PUNCTUATION = ".,;:!?)]}…"
 class Provider(Enum):
     YANDEX = "yandex"
     GOOGLE = "google"
+    TWOGIS = "2gis"
 
 
 def _no_place(_url: str) -> str | None:
@@ -47,6 +48,7 @@ _PARSERS: dict[Provider, _Parser] = {
     Provider.GOOGLE: _Parser(
         google.matches, google.parse_url, google.parse_html, google.place_query
     ),
+    Provider.TWOGIS: _Parser(twogis.matches, twogis.parse_url, twogis.parse_html),
 }
 
 
