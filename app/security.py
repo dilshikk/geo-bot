@@ -7,8 +7,9 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from aiogram import BaseMiddleware
-from aiogram.types import Message, TelegramObject, User
+from aiogram.types import Chat, Message, TelegramObject, User
 
+from app.groups import is_group_chat
 from app.rate_limit import Decision, RateLimiter
 from app.utils.formatters import RATE_LIMITED_TEXT
 
@@ -38,6 +39,13 @@ class AccessMiddleware(BaseMiddleware):
             # Молча: не подтверждаем постороннему, что бот работает.
             logger.info("Доступ запрещён для user_id=%s", user.id)
             return None
+
+        chat = data.get("event_chat")
+        if isinstance(chat, Chat) and is_group_chat(chat.type):
+            # В группе лимит считает app/handlers/group.py и только для сообщений,
+            # на которые бот отвечает: иначе обычная переписка тратила бы лимит,
+            # а бот писал бы в чат «слишком много запросов».
+            return await handler(event, data)
 
         decision = self._limiter.check(user.id)
         if decision is Decision.ALLOWED:

@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     allowed_user_ids_raw: str = Field(default="", alias="ALLOWED_USER_IDS")
 
     rate_limit_per_minute: int = Field(default=20, ge=1, le=600)
+    # Сколько точек в минуту бот может прислать в одну группу.
+    group_rate_limit_per_minute: int = Field(default=10, ge=1, le=600)
     http_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
     http_max_bytes: int = Field(default=2_000_000, ge=10_000, le=20_000_000)
     max_input_length: int = Field(default=500, ge=10, le=4096)
