@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from app.config import Settings, get_settings
 from app.handlers import location
+from app.parsers.geocode import NominatimGeocoder
 from app.rate_limit import RateLimiter
 from app.safe_http import SafeFetcher, build_client
 from app.security import AccessMiddleware
@@ -26,13 +27,15 @@ def setup_logging(level: str) -> None:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         stream=sys.stdout,
     )
-    # httpx на уровне INFO пишет полные URL запросов — в них может оказаться токен.
+    # httpx на уровне INFO пишет полные URL запросов — в них может оказаться токен или адрес.
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
-def build_dispatcher(settings: Settings, fetcher: SafeFetcher) -> Dispatcher:
-    # fetcher попадает в хендлеры как аргумент `fetcher` (нужен с этапа 4).
-    dp = Dispatcher(fetcher=fetcher)
+def build_dispatcher(
+    settings: Settings, fetcher: SafeFetcher, geocoder: NominatimGeocoder
+) -> Dispatcher:
+    # fetcher и geocoder попадают в хендлеры как одноимённые аргументы.
+    dp = Dispatcher(fetcher=fetcher, geocoder=geocoder)
     access = AccessMiddleware(
         allowed_user_ids=settings.allowed_user_ids,
         limiter=RateLimiter(limit=settings.rate_limit_per_minute, window=60.0),
@@ -53,12 +56,23 @@ async def run(settings: Settings) -> None:
         max_bytes=settings.http_max_bytes,
         total_timeout=settings.http_timeout_seconds,
     )
-    dp = build_dispatcher(settings, fetcher)
+    geocoder = NominatimGeocoder(
+        http_client,
+        url=settings.nominatim_url,
+        user_agent=settings.nominatim_user_agent,
+        language=settings.nominatim_language,
+        timeout=settings.http_timeout_seconds,
+    )
+    dp = build_dispatcher(settings, fetcher, geocoder)
     try:
         me = await bot.get_me()
         logger.info("Бот запущен: @%s (id=%s)", me.username, me.id)
         if settings.allowed_user_ids:
             logger.info("Allowlist включён: %d пользователей", len(settings.allowed_user_ids))
+        if "change-me" in settings.nominatim_user_agent:
+            logger.warning(
+                "Укажите свой контакт в NOMINATIM_USER_AGENT — этого требует Nominatim"
+            )
         # Сбрасываем накопленные апдейты, чтобы не отвечать на старые сообщения.
         await bot.delete_webhook(drop_pending_updates=True)
         # start_polling сам обрабатывает SIGINT/SIGTERM и завершается корректно.

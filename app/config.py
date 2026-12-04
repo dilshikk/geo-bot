@@ -38,6 +38,13 @@ class Settings(BaseSettings):
                 raise ValueError(f"ALLOWED_USER_IDS: '{part}' не является числом")
         return value
 
+    @field_validator("nominatim_url")
+    @classmethod
+    def _validate_nominatim_url(cls, value: str) -> str:
+        if not value.startswith("https://"):
+            raise ValueError("NOMINATIM_URL должен начинаться с https://")
+        return value
+
     @field_validator("log_level")
     @classmethod
     def _validate_log_level(cls, value: str) -> str:
