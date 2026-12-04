@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from html import escape
+from urllib.parse import urlencode
+
+from app.models import Point
+
 EXAMPLES = (
     "• <code>41.311081, 69.240562</code>\n"
     "• ссылка на Яндекс Карты или Google Maps\n"
@@ -25,3 +30,40 @@ NOT_SUPPORTED_TEXT = (
     "Я принимаю только ссылки на карты, координаты или адрес.\n\n"
     f"Примеры:\n{EXAMPLES}"
 )
+
+NOT_FOUND_TEXT = (
+    "Не удалось распознать координаты.\n\n"
+    f"Примеры:\n{EXAMPLES}"
+)
+
+
+def too_long_text(limit: int) -> str:
+    return f"Сообщение слишком длинное. Пришлите не больше {limit} символов."
+
+
+def format_coords(point: Point) -> str:
+    # 6 знаков после точки — точность ~10 см, больше не нужно.
+    return f"{point.lat:.6f}, {point.lon:.6f}"
+
+
+def google_maps_url(point: Point) -> str:
+    query = urlencode({"api": 1, "query": f"{point.lat:.6f},{point.lon:.6f}"})
+    return f"https://www.google.com/maps/search/?{query}"
+
+
+def yandex_maps_url(point: Point) -> str:
+    # У Яндекса порядок «долгота,широта».
+    query = urlencode({"pt": f"{point.lon:.6f},{point.lat:.6f}", "z": 17, "l": "map"})
+    return f"https://yandex.ru/maps/?{query}"
+
+
+def format_point_summary(point: Point) -> str:
+    lines: list[str] = []
+    if point.label:
+        lines.append(f"<b>{escape(point.label)}</b>")
+    lines.append(f"<code>{format_coords(point)}</code>")
+    lines.append(
+        f'<a href="{escape(google_maps_url(point))}">Google Maps</a> · '
+        f'<a href="{escape(yandex_maps_url(point))}">Яндекс Карты</a>'
+    )
+    return "\n".join(lines)
