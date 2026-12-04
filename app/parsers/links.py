@@ -3,6 +3,10 @@
 Сначала пытаемся достать координаты из самой ссылки, без сети. Если не вышло
 (короткая ссылка, страница организации), открываем её через ``SafeFetcher``
 и ищем точку в итоговом URL после редиректов, затем в HTML страницы.
+
+Если координат нет нигде, но в ссылке Google есть название места
+(``/maps/place/Чорсу``, ``?q=Чорсу``), возвращаем его — оркестратор найдёт
+место через геокодер.
 """
 
 from __future__ import annotations
@@ -26,17 +30,32 @@ class Provider(Enum):
     GOOGLE = "google"
 
 
+def _no_place(_url: str) -> str | None:
+    return None
+
+
 @dataclass(frozen=True, slots=True)
 class _Parser:
     matches: Callable[[str], bool]
     parse_url: Callable[[str], Point | None]
     parse_html: Callable[[str], Point | None]
+    place_query: Callable[[str], str | None] = _no_place
 
 
 _PARSERS: dict[Provider, _Parser] = {
     Provider.YANDEX: _Parser(yandex.matches, yandex.parse_url, yandex.parse_html),
-    Provider.GOOGLE: _Parser(google.matches, google.parse_url, google.parse_html),
+    Provider.GOOGLE: _Parser(
+        google.matches, google.parse_url, google.parse_html, google.place_query
+    ),
 }
+
+
+@dataclass(frozen=True, slots=True)
+class LinkResult:
+    """Точка из ссылки или, если её нет, название места для геокодера."""
+
+    point: Point | None = None
+    place: str | None = None
 
 
 class Fetcher(Protocol):
@@ -60,14 +79,23 @@ def detect_provider(url: str) -> Provider | None:
 
 async def resolve_link(url: str, provider: Provider, fetcher: Fetcher) -> Point | None:
     """Точка из ссылки. Сетевые ошибки (``FetchError``) пробрасываются наверх."""
-    point = _PARSERS[provider].parse_url(url)
+    return (await resolve_link_details(url, provider, fetcher)).point
+
+
+async def resolve_link_details(url: str, provider: Provider, fetcher: Fetcher) -> LinkResult:
+    """Как ``resolve_link``, но без точки отдаёт ещё и название места из ссылки."""
+    first = _PARSERS[provider]
+    point = first.parse_url(url)
     if point is not None:
-        return point
+        return LinkResult(point=point)
 
     result = await fetcher.fetch(url)
     # Короткая ссылка может вести на другой сервис — берём парсер итогового URL.
     parser = _PARSERS[detect_provider(result.url) or provider]
     point = parser.parse_url(result.url)
+    if point is None and result.text:
+        point = parser.parse_html(result.text)
     if point is not None:
-        return point
-    return parser.parse_html(result.text) if result.text else None
+        return LinkResult(point=point)
+    # Название из итогового URL точнее: короткая ссылка своего названия не содержит.
+    return LinkResult(place=parser.place_query(result.url) or first.place_query(url))
