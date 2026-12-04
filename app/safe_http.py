@@ -82,9 +82,12 @@ class SafeFetcher:
     async def fetch(self, url: str, *, read_body: bool = True) -> FetchResult:
         """GET с проверкой каждого шага. ``read_body=False`` — только развернуть ссылку."""
         try:
-            async with asyncio.timeout(self._total_timeout):
-                return await self._fetch(url, read_body=read_body)
-        except TimeoutError as exc:
+            # wait_for, а не asyncio.timeout: тот появился только в Python 3.11.
+            return await asyncio.wait_for(
+                self._fetch(url, read_body=read_body), timeout=self._total_timeout
+            )
+        # До 3.11 asyncio.TimeoutError не совпадает со встроенным TimeoutError.
+        except (asyncio.TimeoutError, TimeoutError) as exc:
             raise FetchError("превышено время ожидания") from exc
         except httpx.HTTPError as exc:
             raise FetchError(f"ошибка сети: {type(exc).__name__}") from exc
