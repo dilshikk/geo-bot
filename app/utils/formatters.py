@@ -36,6 +36,8 @@ NOT_FOUND_TEXT = (
     f"Примеры:\n{EXAMPLES}"
 )
 
+RATE_LIMITED_TEXT = "Слишком много запросов, подождите минуту."
+
 
 def too_long_text(limit: int) -> str:
     return f"Сообщение слишком длинное. Пришлите не больше {limit} символов."
