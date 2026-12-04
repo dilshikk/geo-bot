@@ -53,4 +53,16 @@ journalctl -u geo-bot -f
 
 ## Автопроверки (CI)
 
-При каждом pull request и пуше в `main` GitHub Actions запускает `ruff`, `mypy`, `pytest` (Python 3.11 и 3.12) и проверяет сборку Docker-образа. Результат виден во вкладке **Actions** и прямо в pull request.
+Шаблон лежит в `deploy/github-ci.yml`. Он запускает `ruff`, `mypy`, `pytest` (Python 3.11 и 3.12) и проверяет сборку Docker-образа при каждом pull request и пуше в `main`.
+
+Чтобы включить (один раз):
+
+```bash
+mkdir -p .github/workflows
+git mv deploy/github-ci.yml .github/workflows/ci.yml
+git commit -m "Включить CI" && git push
+```
+
+Или через сайт GitHub: **Add file → Create new file**, имя `.github/workflows/ci.yml`, вставить содержимое шаблона.
+
+Результат проверок виден во вкладке **Actions** и прямо в pull request.
