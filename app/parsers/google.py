@@ -13,6 +13,9 @@
 разбираем её, не делая запроса. Короткие ``maps.app.goo.gl`` / ``goo.gl/maps``
 разворачивает ``app.parsers.links``; если координат нет и в итоговом URL,
 ищем их в HTML (картинка ``staticmap`` и ``APP_INITIALIZATION_STATE``).
+
+Если координат нет совсем, ``place_query`` отдаёт название места из ссылки
+(``/maps/place/Chorsu+Bazaar``, ``?q=Tashkent``) для поиска через геокодер.
 """
 
 from __future__ import annotations
@@ -122,3 +125,43 @@ def _place_label(path: str) -> str | None:
     if name.startswith("@") or parse_coords(name) is not None:
         return None
     return clean_label(name)
+
+
+_NAME_PARAMS = ("q", "query", "destination", "daddr")
+_NAME_PATH_RE = re.compile(r"^/maps/(?:place|search)/([^/]+)")
+
+
+def place_query(url: str, *, _depth: int = 0) -> str | None:
+    """Название места из ссылки без координат — для поиска через геокодер.
+
+    Берём ``/maps/place/<Название>``, ``/maps/search/<текст>`` или текстовое
+    значение ``q``/``query``/``destination``/``daddr``. Координаты названием не считаем.
+    """
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    params = parse_qs(parts.query)
+
+    if host.startswith("consent.") and _depth == 0:
+        for target in params.get("continue", []):
+            if matches(target):
+                return place_query(target, _depth=1)
+        return None
+
+    path_match = _NAME_PATH_RE.match(unquote_plus(parts.path))
+    candidates = [path_match.group(1)] if path_match else []
+    for name in _NAME_PARAMS:
+        candidates.extend(params.get(name, []))
+    for candidate in candidates:
+        place = _as_place_name(candidate)
+        if place is not None:
+            return place
+    return None
+
+
+def _as_place_name(value: str) -> str | None:
+    text = value.removeprefix("loc:").strip()
+    if not text or text.startswith("@") or parse_coords(text) is not None:
+        return None
+    if not any(ch.isalpha() for ch in text):
+        return None
+    return clean_label(text)

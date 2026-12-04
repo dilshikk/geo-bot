@@ -1,0 +1,68 @@
+# Шаблон GitHub Actions. Чтобы включить, переместите файл в .github/workflows/ci.yml
+# (см. docs/DEPLOY.md, раздел «Автопроверки»).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, types, tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    env:
+      # Фиктивный токен: тесты не ходят в Telegram, но конфиг может его требовать.
+      BOT_TOKEN: "000000:ci-dummy-token"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Ruff
+        run: ruff check .
+
+      - name: Mypy
+        run: mypy app
+
+      - name: Pytest
+        run: pytest -q
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    needs: checks
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t geo-bot:ci .
+
+      - name: Image starts and fails cleanly without config
+        # Без BOT_TOKEN бот должен выйти с кодом 2 (ошибка конфигурации), а не упасть с трейсом.
+        run: |
+          set +e
+          docker run --rm geo-bot:ci
+          code=$?
+          echo "exit code: $code"
+          test "$code" -eq 2

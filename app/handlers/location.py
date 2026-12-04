@@ -16,10 +16,12 @@ from app.extractor import (
     extract_point,
 )
 from app.parsers.geocode import Geocoder
+from app.parsers.telegram import point_from_location
 from app.safe_http import SafeFetcher
 from app.utils.formatters import (
     GEOCODE_FAILED_TEXT,
     HELP_TEXT,
+    INVALID_LOCATION_TEXT,
     LINK_FETCH_FAILED_TEXT,
     NOT_FOUND_TEXT,
     NOT_SUPPORTED_TEXT,
@@ -74,7 +76,26 @@ async def handle_text(message: Message, fetcher: SafeFetcher, geocoder: Geocoder
     await message.answer(format_point_summary(point), disable_web_page_preview=True)
 
 
+@router.message(F.location)
+async def handle_location(message: Message) -> None:
+    """Геопозиция или место (venue) из Telegram.
+
+    Точка у пользователя уже есть, поэтому sendLocation не повторяем —
+    отвечаем координатами для копирования и ссылками на карты.
+    """
+    location = message.location
+    if location is None:
+        return
+    title = message.venue.title if message.venue else None
+    point = point_from_location(location.latitude, location.longitude, title)
+    if point is None:
+        await message.answer(INVALID_LOCATION_TEXT)
+        return
+    logger.info("Геопозиция получена от user_id=%s", message.from_user and message.from_user.id)
+    await message.answer(format_point_summary(point), disable_web_page_preview=True)
+
+
 @router.message()
 async def handle_other(message: Message) -> None:
-    # Фото, стикеры, голосовые и т.п. — бот принимает только текст.
+    # Фото, стикеры, голосовые и т.п. — бот принимает только текст и геопозицию.
     await message.answer(NOT_SUPPORTED_TEXT, disable_web_page_preview=True)

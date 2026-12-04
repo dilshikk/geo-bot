@@ -9,8 +9,9 @@ from app.models import Point
 
 EXAMPLES = (
     "• <code>41.311081, 69.240562</code>\n"
-    "• ссылка на Яндекс Карты или Google Maps\n"
-    "• адрес: <code>Ташкент, проспект Амира Темура, 107Б</code>"
+    "• ссылка на Яндекс Карты, Google Maps или 2ГИС\n"
+    "• адрес: <code>Ташкент, проспект Амира Темура, 107Б</code>\n"
+    "• геопозиция из Telegram (скрепка → Геопозиция)"
 )
 
 START_TEXT = (
@@ -23,11 +24,12 @@ HELP_TEXT = (
     "<b>Что я понимаю</b>\n"
     f"{EXAMPLES}\n\n"
     "В ответ пришлю точку на карте, которую можно переслать "
-    "или открыть в навигаторе."
+    "или открыть в навигаторе. На присланную геопозицию отвечу "
+    "координатами и ссылками на карты."
 )
 
 NOT_SUPPORTED_TEXT = (
-    "Я принимаю только ссылки на карты, координаты или адрес.\n\n"
+    "Я принимаю только ссылки на карты, координаты, адрес или геопозицию.\n\n"
     f"Примеры:\n{EXAMPLES}"
 )
 
@@ -37,7 +39,7 @@ NOT_FOUND_TEXT = (
 )
 
 UNSUPPORTED_LINK_TEXT = (
-    "Эту ссылку я не понимаю. Поддерживаются Яндекс Карты и Google Maps — "
+    "Эту ссылку я не понимаю. Поддерживаются Яндекс Карты, Google Maps и 2ГИС — "
     "или пришлите координаты."
 )
 
@@ -50,6 +52,8 @@ GEOCODE_FAILED_TEXT = (
     "Не получилось найти адрес: сервис поиска сейчас не отвечает. "
     "Попробуйте через минуту или пришлите ссылку на карту."
 )
+
+INVALID_LOCATION_TEXT = "Не получилось прочитать эту геопозицию. Пришлите её ещё раз."
 
 RATE_LIMITED_TEXT = "Слишком много запросов, подождите минуту."
 
@@ -74,6 +78,11 @@ def yandex_maps_url(point: Point) -> str:
     return f"https://yandex.ru/maps/?{query}"
 
 
+def twogis_url(point: Point) -> str:
+    # У 2ГИС тоже «долгота,широта»; /geo/ ставит метку в точку.
+    return f"https://2gis.ru/geo/{point.lon:.6f},{point.lat:.6f}"
+
+
 def format_point_summary(point: Point) -> str:
     lines: list[str] = []
     if point.label:
@@ -81,6 +90,7 @@ def format_point_summary(point: Point) -> str:
     lines.append(f"<code>{format_coords(point)}</code>")
     lines.append(
         f'<a href="{escape(google_maps_url(point))}">Google Maps</a> · '
-        f'<a href="{escape(yandex_maps_url(point))}">Яндекс Карты</a>'
+        f'<a href="{escape(yandex_maps_url(point))}">Яндекс Карты</a> · '
+        f'<a href="{escape(twogis_url(point))}">2ГИС</a>'
     )
     return "\n".join(lines)

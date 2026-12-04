@@ -1,0 +1,68 @@
+# Запуск бота
+
+## 1. Настройка
+
+```bash
+cp .env.example .env
+```
+
+Обязательно заполните в `.env`:
+
+- `BOT_TOKEN` — токен от @BotFather;
+- `NOMINATIM_USER_AGENT` — название бота и ваш контакт (этого требуют правила Nominatim).
+
+По желанию: `ALLOWED_USER_IDS` (список ID через запятую), `RATE_LIMIT_PER_MINUTE`, `LOG_LEVEL`.
+
+## 2. Docker (рекомендуется)
+
+```bash
+docker compose up -d --build   # собрать и запустить
+docker compose logs -f         # смотреть логи
+docker compose down            # остановить
+```
+
+Контейнер перезапускается автоматически (`restart: unless-stopped`), в том числе после перезагрузки сервера, если включён сервис Docker.
+
+Обновление после `git pull`:
+
+```bash
+docker compose up -d --build
+```
+
+## 3. systemd (без Docker)
+
+```bash
+sudo useradd --system --home /opt/geo-bot --shell /usr/sbin/nologin geobot
+sudo git clone https://github.com/dilshikk/geo-bot /opt/geo-bot
+cd /opt/geo-bot
+sudo python3.11 -m venv .venv
+sudo .venv/bin/pip install -r requirements.txt
+sudo cp .env.example .env && sudo nano .env
+sudo chown -R geobot:geobot /opt/geo-bot && sudo chmod 600 .env
+sudo cp deploy/geo-bot.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now geo-bot
+journalctl -u geo-bot -f
+```
+
+## Важно
+
+- Бот работает через long polling: открывать порты и настраивать домен не нужно.
+- Запускайте только **один** экземпляр с одним токеном, иначе Telegram вернёт ошибку конфликта.
+- Файл `.env` не попадает ни в git, ни в Docker-образ.
+
+## Автопроверки (CI)
+
+Шаблон лежит в `deploy/github-ci.yml`. Он запускает `ruff`, `mypy`, `pytest` (Python 3.11 и 3.12) и проверяет сборку Docker-образа при каждом pull request и пуше в `main`.
+
+Чтобы включить (один раз):
+
+```bash
+mkdir -p .github/workflows
+git mv deploy/github-ci.yml .github/workflows/ci.yml
+git commit -m "Включить CI" && git push
+```
+
+Или через сайт GitHub: **Add file → Create new file**, имя `.github/workflows/ci.yml`, вставить содержимое шаблона.
+
+Результат проверок виден во вкладке **Actions** и прямо в pull request.

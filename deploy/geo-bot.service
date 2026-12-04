@@ -1,0 +1,34 @@
+# Пример юнита systemd (альтернатива Docker).
+# Установка:
+#   sudo cp deploy/geo-bot.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now geo-bot
+[Unit]
+Description=geo-bot Telegram bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=geobot
+Group=geobot
+WorkingDirectory=/opt/geo-bot
+EnvironmentFile=/opt/geo-bot/.env
+ExecStart=/opt/geo-bot/.venv/bin/python -m app.main
+Restart=always
+RestartSec=5
+
+# Изоляция
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
