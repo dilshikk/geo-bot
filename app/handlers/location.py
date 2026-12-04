@@ -9,12 +9,15 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
 
 from app.config import get_settings
-from app.extractor import extract_point
+from app.extractor import LinkFetchError, UnsupportedLinkError, extract_point
+from app.safe_http import SafeFetcher
 from app.utils.formatters import (
     HELP_TEXT,
+    LINK_FETCH_FAILED_TEXT,
     NOT_FOUND_TEXT,
     NOT_SUPPORTED_TEXT,
     START_TEXT,
+    UNSUPPORTED_LINK_TEXT,
     format_point_summary,
     too_long_text,
 )
@@ -35,14 +38,22 @@ async def cmd_help(message: Message) -> None:
 
 
 @router.message(F.text)
-async def handle_text(message: Message) -> None:
+async def handle_text(message: Message, fetcher: SafeFetcher) -> None:
     text = message.text or ""
     limit = get_settings().max_input_length
     if len(text) > limit:
         await message.answer(too_long_text(limit))
         return
 
-    point = await extract_point(text)
+    try:
+        point = await extract_point(text, fetcher)
+    except UnsupportedLinkError:
+        await message.answer(UNSUPPORTED_LINK_TEXT, disable_web_page_preview=True)
+        return
+    except LinkFetchError:
+        await message.answer(LINK_FETCH_FAILED_TEXT, disable_web_page_preview=True)
+        return
+
     if point is None:
         await message.answer(NOT_FOUND_TEXT, disable_web_page_preview=True)
         return
