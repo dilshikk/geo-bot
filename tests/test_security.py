@@ -1,7 +1,7 @@
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-from aiogram.types import Message, User
+from aiogram.types import Chat, Message, User
 
 from app.rate_limit import RateLimiter
 from app.security import AccessMiddleware
@@ -59,3 +59,19 @@ async def test_rate_limit_warns_once() -> None:
     first.answer.assert_awaited_once_with(RATE_LIMITED_TEXT)
     assert not (await call(mw, second, data)).called
     second.answer.assert_not_awaited()
+
+
+async def test_group_chatter_does_not_spend_limit_or_warn() -> None:
+    # В группе лимит считает групповой хендлер; middleware не должен писать в чат.
+    mw = AccessMiddleware(frozenset(), RateLimiter(1))
+    data = {"event_from_user": user(1), "event_chat": Chat(id=-100, type="supergroup")}
+    messages = [message() for _ in range(3)]
+    for msg in messages:
+        assert (await call(mw, msg, data)).called
+        msg.answer.assert_not_awaited()
+
+
+async def test_group_still_respects_allowlist() -> None:
+    mw = AccessMiddleware(frozenset({42}), RateLimiter(5))
+    data = {"event_from_user": user(7), "event_chat": Chat(id=-100, type="group")}
+    assert not (await call(mw, message(), data)).called

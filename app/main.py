@@ -12,7 +12,7 @@ from aiogram.enums import ParseMode
 from pydantic import ValidationError
 
 from app.config import Settings, get_settings
-from app.handlers import location
+from app.handlers import group, location
 from app.parsers.geocode import NominatimGeocoder
 from app.rate_limit import RateLimiter
 from app.safe_http import SafeFetcher, build_client
@@ -34,13 +34,18 @@ def setup_logging(level: str) -> None:
 def build_dispatcher(
     settings: Settings, fetcher: SafeFetcher, geocoder: NominatimGeocoder
 ) -> Dispatcher:
-    # fetcher и geocoder попадают в хендлеры как одноимённые аргументы.
-    dp = Dispatcher(fetcher=fetcher, geocoder=geocoder)
-    access = AccessMiddleware(
-        allowed_user_ids=settings.allowed_user_ids,
-        limiter=RateLimiter(limit=settings.rate_limit_per_minute, window=60.0),
+    user_limiter = RateLimiter(limit=settings.rate_limit_per_minute, window=60.0)
+    chat_limiter = RateLimiter(limit=settings.group_rate_limit_per_minute, window=60.0)
+    # Значения попадают в хендлеры как одноимённые аргументы.
+    dp = Dispatcher(
+        fetcher=fetcher,
+        geocoder=geocoder,
+        user_limiter=user_limiter,
+        chat_limiter=chat_limiter,
     )
+    access = AccessMiddleware(allowed_user_ids=settings.allowed_user_ids, limiter=user_limiter)
     dp.message.outer_middleware(access)
+    dp.include_router(group.router)
     dp.include_router(location.router)
     return dp
 
@@ -66,6 +71,8 @@ async def run(settings: Settings) -> None:
     dp = build_dispatcher(settings, fetcher, geocoder)
     try:
         me = await bot.get_me()
+        # Нужен групповому хендлеру, чтобы узнавать упоминания «@bot» и ответы боту.
+        dp["bot_user"] = me
         logger.info("Бот запущен: @%s (id=%s)", me.username, me.id)
         if settings.allowed_user_ids:
             logger.info("Allowlist включён: %d пользователей", len(settings.allowed_user_ids))
